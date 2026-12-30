@@ -36,3 +36,6 @@ htmlcov/
 
 # Redis dumps
 dump.rdb
+node_modules/
+pages/node_modules/
+pages/dist/

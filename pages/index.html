@@ -1,0 +1,236 @@
+<!DOCTYPE html>
+<html lang="en" data-bs-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="color-scheme" content="dark light" />
+  <script>
+    try {
+      var t = localStorage.getItem('proxy-tabler-theme');
+      if (t === 'light' || t === 'dark') {
+        document.documentElement.setAttribute('data-bs-theme', t);
+      }
+    } catch (_) {}
+  </script>
+  <title>API Rate Limiter &amp; Reverse Proxy | NOC Gateway Console (@pushkarreddyy)</title>
+  <meta name="description" content="FastAPI + Redis atomic Sliding Window Log reverse proxy with live analytics dashboard and RFC 9110 streaming." />
+  <link rel="stylesheet" href="/src/style.css" />
+</head>
+<body>
+  <a href="#main-content" class="skip-link">Skip to main content</a>
+
+  <div class="page">
+    <header class="navbar navbar-expand-md d-print-none border-bottom">
+      <div class="container-xl">
+        <div class="navbar-brand navbar-brand-autodark d-flex align-items-center gap-2">
+          <span class="badge bg-blue-lt text-blue fw-bold">PROXY GATEWAY</span>
+          <span class="fw-bold">api-rate-limiter-proxy</span>
+        </div>
+        <nav aria-label="Primary actions" class="navbar-nav flex-row ms-auto align-items-center gap-2">
+          <button id="theme-switch" type="button" class="btn btn-outline-secondary btn-sm">Theme: Dark</button>
+          <a href="https://github.com/pushkarreddyy/api-rate-limiter-proxy" class="btn btn-primary btn-sm">GitHub Repo</a>
+        </nav>
+      </div>
+    </header>
+
+    <div class="page-wrapper">
+      <main id="main-content" tabindex="-1" class="page-body">
+        <div class="container-xl">
+          <!-- Title & Context Notice -->
+          <div class="page-header d-print-none mb-4">
+            <div class="row g-2 align-items-center">
+              <div class="col">
+                <div class="page-pretitle">FastAPI + Redis Sorted Sets + Atomic Lua</div>
+                <h1 class="page-title">Sliding Window Log Rate Limiter &amp; Reverse Proxy</h1>
+                <p class="text-secondary mt-1 mb-0">
+                  Deterministic showcase and in-browser <code class="text-info">RATE_LIMIT_LUA</code> simulator mirroring <code class="text-info">src/rate_limiter.py</code> and <code class="text-info">src/middleware.py</code>. Run locally with Docker + FastAPI to connect live Redis at <code class="text-info">/dashboard</code>.
+                </p>
+              </div>
+              <div class="col-auto">
+                <span class="badge bg-azure-lt px-3 py-2">Client-Side Simulation Mode</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- KPI Cards -->
+          <div class="row row-deck row-cards mb-4" aria-live="polite">
+            <div class="col-sm-6 col-lg-3">
+              <div class="card">
+                <div class="card-body">
+                  <div class="subheader">Simulated Requests</div>
+                  <div id="kpi-total" class="h1 mb-0 mt-1">0</div>
+                  <div class="text-secondary small mt-1">Across active gateway session</div>
+                </div>
+              </div>
+            </div>
+            <div class="col-sm-6 col-lg-3">
+              <div class="card">
+                <div class="card-body">
+                  <div class="subheader">200 OK Proxied</div>
+                  <div id="kpi-ok" class="h1 mb-0 mt-1 text-green">0</div>
+                  <div class="text-secondary small mt-1">Admitted via ZCARD &lt; limit</div>
+                </div>
+              </div>
+            </div>
+            <div class="col-sm-6 col-lg-3">
+              <div class="card">
+                <div class="card-body">
+                  <div class="subheader">429 Rate Limited</div>
+                  <div id="kpi-429" class="h1 mb-0 mt-1 text-orange">0</div>
+                  <div class="text-secondary small mt-1">Blocked with Retry-After</div>
+                </div>
+              </div>
+            </div>
+            <div class="col-sm-6 col-lg-3">
+              <div class="card">
+                <div class="card-body">
+                  <div class="subheader">Window Occupancy (Selected Client)</div>
+                  <div id="kpi-slot" class="h1 mb-0 mt-1 text-blue">0 / 10</div>
+                  <div id="kpi-retry" class="text-secondary small mt-1">Quota available</div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Simulator Controls & Live Sorted Set State -->
+          <div class="row row-deck row-cards mb-4">
+            <div class="col-lg-5">
+              <div class="card">
+                <div class="card-header">
+                  <h2 class="card-title">Gateway Traffic Generator</h2>
+                </div>
+                <div class="card-body">
+                  <div class="mb-3">
+                    <label for="sim-client" class="form-label">Client Identity (<code class="small">_get_client_id</code>)</label>
+                    <select id="sim-client" class="form-select font-monospace">
+                      <option value="key:alpha-service">X-API-Key: alpha-service</option>
+                      <option value="key:analytics-bot">X-API-Key: analytics-bot</option>
+                      <option value="ip:203.0.113.42">IP: 203.0.113.42 (No API Key)</option>
+                    </select>
+                  </div>
+                  <div class="row g-2 mb-3">
+                    <div class="col-6">
+                      <label for="sim-limit" class="form-label">Max Requests</label>
+                      <input id="sim-limit" type="number" min="2" max="50" value="10" class="form-control font-monospace" />
+                    </div>
+                    <div class="col-6">
+                      <label for="sim-window" class="form-label">Window (sec)</label>
+                      <input id="sim-window" type="number" min="3" max="60" value="15" class="form-control font-monospace" />
+                    </div>
+                  </div>
+                  <div class="mb-3">
+                    <label for="sim-route" class="form-label">Target Endpoint</label>
+                    <select id="sim-route" class="form-select font-monospace">
+                      <option value="GET /api/v1/users">GET /api/v1/users</option>
+                      <option value="POST /api/v1/orders">POST /api/v1/orders</option>
+                      <option value="GET /api/v1/stream">GET /api/v1/stream</option>
+                    </select>
+                  </div>
+                  <div class="btn-list">
+                    <button id="btn-one" type="button" class="btn btn-primary">Send 1 Request</button>
+                    <button id="btn-burst" type="button" class="btn btn-warning">Send Burst (x5)</button>
+                    <button id="btn-flood" type="button" class="btn btn-danger">Flood (x12)</button>
+                    <button id="btn-reset" type="button" class="btn btn-outline-secondary">Reset Log</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="col-lg-7">
+              <div class="card">
+                <div class="card-header d-flex justify-content-between align-items-center">
+                  <h2 class="card-title mb-0">Last HTTP Response Headers &amp; Redis Sorted Set</h2>
+                  <span id="last-status-pill" class="badge bg-secondary-lt">Idle</span>
+                </div>
+                <div class="card-body">
+                  <pre id="http-response-box" class="bg-dark text-light p-3 rounded font-monospace small mb-3">Click "Send 1 Request" or "Send Burst (x5)" to execute RATE_LIMIT_LUA rules.</pre>
+                  <div class="subheader mb-2">Active Members in <code id="redis-key-label">ratelimit:key:alpha-service</code> (Auto-pruned every 250ms)</div>
+                  <div id="sorted-set-chips" class="d-flex flex-wrap gap-1"></div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Charts Row -->
+          <div class="row row-deck row-cards mb-4">
+            <div class="col-lg-8">
+              <div class="card">
+                <div class="card-header">
+                  <h2 class="card-title">Live Allowed vs. 429 Blocked Traffic</h2>
+                </div>
+                <div class="card-body">
+                  <canvas id="trafficChart" height="120" role="img" aria-label="Bar chart showing allowed 200 OK versus blocked 429 Too Many Requests per tick"></canvas>
+                </div>
+              </div>
+            </div>
+            <div class="col-lg-4">
+              <div class="card">
+                <div class="card-header">
+                  <h2 class="card-title">Outcome Breakdown</h2>
+                </div>
+                <div class="card-body d-flex align-items-center justify-content-center">
+                  <canvas id="outcomeChart" height="200" role="img" aria-label="Doughnut chart showing ratio of 200 OK to 429 Rate Limited responses"></canvas>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Request Log Table & Architecture Overview -->
+          <div class="row row-deck row-cards">
+            <div class="col-lg-6">
+              <div class="card">
+                <div class="card-header">
+                  <h2 class="card-title">Simulated Proxy Log</h2>
+                </div>
+                <div class="table-responsive" tabindex="0" role="region" aria-label="Recent proxy requests table" style="max-height: 310px;">
+                  <table class="table table-vcenter card-table table-sm font-monospace">
+                    <thead>
+                      <tr>
+                        <th scope="col">Time</th>
+                        <th scope="col">Client</th>
+                        <th scope="col">Request</th>
+                        <th scope="col">Status</th>
+                        <th scope="col">Rem / Retry</th>
+                      </tr>
+                    </thead>
+                    <tbody id="proxy-log-body"></tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+
+            <div class="col-lg-6">
+              <div class="card">
+                <div class="card-header">
+                  <h2 class="card-title">Production Architecture &amp; Numerical Invariants</h2>
+                </div>
+                <div class="card-body">
+                  <ul class="list-unstyled space-y-2 mb-3 small">
+                    <li><strong>Atomic Lua Enforcement:</strong> <code class="text-info">ZREMRANGEBYSCORE</code> + <code class="text-info">ZCARD</code> + conditional <code class="text-info">ZADD</code> execute inside Redis with zero check-then-act races.</li>
+                    <li><strong>Collision Salt:</strong> Member keys append a random hex suffix (<code class="text-info">"{now}:{salt}"</code>) so concurrent sub-millisecond hits never collide.</li>
+                    <li><strong>Clamp Guards:</strong> Enforces <code class="text-info">remaining = max(0, limit - count)</code> and <code class="text-info">retry_after = max(1.0, oldest + window - now)</code> against clock skew.</li>
+                    <li><strong>RFC 9110 Streaming Proxy:</strong> Strips hop-by-hop headers and forwards upstream responses chunk-by-chunk via <code class="text-info">httpx.AsyncClient</code>.</li>
+                  </ul>
+                  <pre class="bg-dark text-light p-3 rounded font-monospace small mb-0">docker compose up -d
+python -m mock_backend.server
+uvicorn src.main:app --port 8000 --reload
+# Live FastAPI dashboard: http://localhost:8000/dashboard</pre>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </main>
+
+      <footer class="footer footer-transparent d-print-none border-top mt-4">
+        <div class="container-xl d-flex flex-wrap justify-content-between align-items-center py-3 small text-secondary">
+          <div>Maintained by <a href="https://github.com/pushkarreddyy" class="link-primary">@pushkarreddyy</a> · MIT License</div>
+          <div>Built with Tabler UI + Chart.js (Browser Simulation of <code class="small">src/rate_limiter.py</code>)</div>
+        </div>
+      </footer>
+    </div>
+  </div>
+
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>

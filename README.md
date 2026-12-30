@@ -7,6 +7,8 @@ A lightweight **reverse proxy gateway** that sits in front of any API to protect
 ![Redis](https://img.shields.io/badge/Redis-7+-dc382d?logo=redis&logoColor=white)
 ![License](https://img.shields.io/badge/License-MIT-green)
 
+[**Live NOC Gateway Console & Sliding-Window Simulator**](https://pushkarreddyy.github.io/api-rate-limiter-proxy/)
+
 ---
 
 ## What It Does
