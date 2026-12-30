@@ -39,3 +39,4 @@ dump.rdb
 node_modules/
 pages/node_modules/
 pages/dist/
+pages/.tanstack/
