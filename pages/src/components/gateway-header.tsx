@@ -32,7 +32,7 @@ export function GatewayHeader() {
   return (
     <Header fixed>
       <TopNav links={links} className='me-auto' />
-      <Search placeholder='Jump to view...' />
+      <Search placeholder='Search...' />
       <ThemeSwitch />
       <Button asChild variant='outline' size='sm' className='hidden sm:inline-flex'>
         <a
